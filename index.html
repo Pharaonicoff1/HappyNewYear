@@ -195,6 +195,21 @@ dialog h2{color:#ffe8b5;margin-bottom:14px;font-size:26px;letter-spacing:-.025em
 .start-heading{position:absolute;top:58%;left:12%;right:12%;text-align:center;margin:0;font-size:5.2cqw;line-height:1.05;font-weight:900;letter-spacing:-.025em;color:#f7d98e;text-shadow:0 0 1.8cqw #ddb96433;animation:start-pop .48s cubic-bezier(.16,.78,.28,1.15) both}
 @keyframes start-pop{from{opacity:0;transform:translateY(.9cqw) scale(.92)}to{opacity:1;transform:none}}
 
+
+/* Score correction is always available to the host in the menu. */
+.score-adjust{margin-top:12px;padding-top:10px;border-top:1px solid #91a98235;display:grid;gap:7px}
+.score-adjust-title{margin:0 0 2px;color:#c3dcd0;font-size:12px;line-height:1.2;font-weight:750}
+.adjust-row{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) 32px 32px 32px;gap:5px;align-items:center;padding:6px;border:1px solid #83a8896b;border-radius:10px;background:linear-gradient(145deg,#244d3b,#15372c)}
+.adjust-row.second{border-color:#b9808d80;background:linear-gradient(145deg,#67374a,#412635)}
+.adjust-name{min-width:0;padding-left:4px;overflow-wrap:anywhere;font-size:12px;line-height:1.15;font-weight:800;color:#e4f2e7}
+.adjust-row.second .adjust-name{color:#ffe7ec}
+.adjust-total{font-size:17px;font-weight:900;font-variant-numeric:tabular-nums;text-align:center;color:#fff}
+.adjust-btn{width:32px;height:32px;min-height:32px;padding:0;border-radius:7px;font-size:21px;font-weight:750;line-height:1}
+.adjust-btn.plus{background:#e8c87e;color:#173b2c;border-color:#f8e0a6}
+.adjust-btn.plus:hover{background:#ffdf91}
+.adjust-btn.minus{background:#102b25;border-color:#86a38b73;color:#f8e0a6}
+.adjust-btn.minus:hover:not(:disabled){background:#436354}
+@media(min-width:1800px){.adjust-row{grid-template-columns:minmax(0,1fr) 40px 42px 40px}.adjust-btn{width:40px;height:40px;min-height:40px}.adjust-name{font-size:15px}.adjust-total{font-size:22px}.score-adjust-title{font-size:14px}}
 </style>
 </head>
 <body>
@@ -215,6 +230,21 @@ dialog h2{color:#ffe8b5;margin-bottom:14px;font-size:26px;letter-spacing:-.025em
         <button class="control primary" id="next" title="Продолжить (пробел или →)" aria-label="Продолжить">Продолжить<span class="icon" aria-hidden="true">→</span></button>
       </nav>
       <div class="awards" id="awards" hidden><span class="award-label">Начислить балл</span><button class="control award" id="award1" title="Балл первой команде (1)">+1 · Команда 1</button><button class="control award second" id="award2" title="Балл второй команде (2)">+1 · Команда 2</button></div>
+      <section class="score-adjust" aria-label="Ручная корректировка счёта">
+        <h3 class="score-adjust-title">Коррекция счёта</h3>
+        <div class="adjust-row">
+          <span class="adjust-name" id="adjustName1">Команда 1</span>
+          <button type="button" class="control adjust-btn minus" id="minus1" aria-label="Убавить балл первой команде" disabled>−</button>
+          <strong class="adjust-total" id="adjustTotal1" aria-live="polite">0</strong>
+          <button type="button" class="control adjust-btn plus" id="plus1" aria-label="Добавить балл первой команде">+</button>
+        </div>
+        <div class="adjust-row second">
+          <span class="adjust-name" id="adjustName2">Команда 2</span>
+          <button type="button" class="control adjust-btn minus" id="minus2" aria-label="Убавить балл второй команде" disabled>−</button>
+          <strong class="adjust-total" id="adjustTotal2" aria-live="polite">0</strong>
+          <button type="button" class="control adjust-btn plus" id="plus2" aria-label="Добавить балл второй команде">+</button>
+        </div>
+      </section>
       <div class="menu-options">
         <button class="control menu-action" id="toggleScores" role="switch" aria-checked="true" aria-label="Показывать счёт"><span class="icon" aria-hidden="true">◈</span><span class="tool-label">Показывать счёт</span><span class="switch-track" aria-hidden="true"></span></button>
         <button class="control menu-action" id="editTeams"><span class="icon" aria-hidden="true">✎</span><span class="tool-label">Названия команд</span></button>
@@ -243,7 +273,7 @@ const stage=$('stage'),awards=$('awards'),menu=$('menuPanel'),menuToggle=$('menu
 document.documentElement.style.setProperty('--cover','url("'+data.assets[data.cover]+'")');
 document.documentElement.style.setProperty('--game','url("'+data.assets[data.background]+'")');
 let current=0,revealed=false,points=new Map(),timer=null,deadline=0,remaining=15_000,paused=false,timerStarted=false,lockUntil=0,renderId=0;
-let teams=["Команда 1","Команда 2"],showScores=true,teamsReady=false;
+let teams=["Команда 1","Команда 2"],showScores=true,teamsReady=false,scoreOffsets=[0,0];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function asset(id){return data.assets[id]||''}
 function image(item){return item.image?'<img src="'+asset(item.image)+'" alt="'+esc(item.text||'')+'" draggable="false">':''}
@@ -260,7 +290,16 @@ function introArt(d){
  if(d.round===4)return '<div class="art-grid">'+['★','♥','☾','?'].map(t=>'<div class="art-tile">'+t+'</div>').join('')+'</div>';
  return '<div class="clock-art">00:15</div>';
 }
-function tally(){let scores=[0,0];for(const team of points.values())scores[team-1]++;return scores}
+function tally(){let scores=[...scoreOffsets];for(const team of points.values())scores[team-1]++;return scores}
+// Keep the independent manual corrections and per-question awards in sync
+// without letting a transferred or undone award create a negative score.
+function normalizeScoreOffsets(){const totals=tally();for(let i=0;i<2;i++)if(totals[i]<0)scoreOffsets[i]-=totals[i]}
+function adjustScore(team,delta){
+ if(![1,2].includes(team)||![1,-1].includes(delta))return;
+ const i=team-1;if(delta<0&&tally()[i]<=0)return;
+ scoreOffsets[i]+=delta;
+ if(slides[current].type==='score')render();else syncScores();
+}
 function pointWord(n){let a=n%10,b=n%100;return a===1&&b!==11?'балл':a>=2&&a<=4&&(b<12||b>14)?'балла':'баллов'}
 function scoreboard(){let [a,b]=tally();return '<div class="score-board"><div class="team-card"><h2>'+esc(teams[0])+'</h2><strong>'+a+'</strong><small>'+pointWord(a)+'</small></div><div class="team-card second"><h2>'+esc(teams[1])+'</h2><strong>'+b+'</strong><small>'+pointWord(b)+'</small></div></div><div class="score-result">'+(a===b?'Ничья! Переходим к дополнительному вопросу.':'Победители: '+esc(teams[a>b?0:1])+'!')+'</div>'}
 function content(d){
@@ -299,12 +338,17 @@ function syncScores(){
  hud.classList.toggle('can-award',canAward);hud.classList.toggle('hide-totals',!showScores);
  $('toggleScores').setAttribute('aria-checked',String(showScores));
  for(let i=1;i<=2;i++){
-  const b=$('award'+i),card=$('hud'+i),sel=points.get(current)===i;
-  b.classList.toggle('selected',sel);b.setAttribute('aria-pressed',String(sel));b.textContent=(sel?'✓ 1':'+1')+' · '+teams[i-1];
+  const awardButton=$('award'+i),card=$('hud'+i),sel=points.get(current)===i;
+  awardButton.classList.toggle('selected',sel);awardButton.setAttribute('aria-pressed',String(sel));awardButton.textContent=(sel?'✓ 1':'+1')+' · '+teams[i-1];
   card.disabled=!canAward;card.classList.toggle('selected',canAward&&sel);
   card.setAttribute('aria-pressed',String(canAward&&sel));
   card.setAttribute('aria-label',canAward?(sel?'Балл начислен: ':'Начислить балл: ')+teams[i-1]:teams[i-1]+(showScores?' — '+[a,b][i-1]:''));
   $('hudAction'+i).textContent=sel?'✓':'+1';
+  $('adjustName'+i).textContent=teams[i-1];
+  $('adjustTotal'+i).textContent=[a,b][i-1];
+  $('minus'+i).disabled=[a,b][i-1]<=0;
+  $('minus'+i).setAttribute('aria-label','Отнять 1 балл: '+teams[i-1]);
+  $('plus'+i).setAttribute('aria-label','Добавить 1 балл: '+teams[i-1]);
  }
  awards.hidden=!canAward;
 }
@@ -338,7 +382,7 @@ function back(){
  if(revealed){render();return}
  go(current-1);
 }
-function award(team,allowUndo=true){if(!revealed||!slides[current].answer)return;if(points.get(current)===team){if(allowUndo)points.delete(current)}else points.set(current,team);syncScores()}
+function award(team,allowUndo=true){if(!revealed||!slides[current].answer)return;if(points.get(current)===team){if(allowUndo)points.delete(current)}else points.set(current,team);normalizeScoreOffsets();syncScores()}
 function fullscreen(){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else document.documentElement.requestFullscreen?.().catch(()=>{})}
 function openMenu(){menu.hidden=false;menuToggle.setAttribute('aria-expanded','true')}
 function closeMenu(){menu.hidden=true;menuToggle.setAttribute('aria-expanded','false')}
@@ -367,6 +411,10 @@ function saveTeamNames(){
 menuToggle.addEventListener('click',toggleMenu);
 $('menuClose').addEventListener('click',closeMenu);
 $('toggleScores').addEventListener('click',toggleScoreVisibility);
+for(let i=1;i<=2;i++){
+ $('plus'+i).addEventListener('click',()=>adjustScore(i,1));
+ $('minus'+i).addEventListener('click',()=>adjustScore(i,-1));
+}
 $('editTeams').addEventListener('click',openTeamSetup);
 $('teamForm').addEventListener('submit',e=>{e.preventDefault();saveTeamNames()});
 $('cancelTeams').addEventListener('click',()=>teamDialog.close());
@@ -378,7 +426,7 @@ $('fullscreen').addEventListener('click',()=>{closeMenu();fullscreen()});
 const dlg=$('resetDialog');
 $('restart').addEventListener('click',()=>{closeMenu();dlg.showModal()});
 $('cancelReset').addEventListener('click',()=>dlg.close());
-$('confirmReset').addEventListener('click',()=>{dlg.close();points.clear();teamsReady=false;go(0)});
+$('confirmReset').addEventListener('click',()=>{dlg.close();points.clear();scoreOffsets=[0,0];teamsReady=false;go(0)});
 document.addEventListener('keydown',e=>{
  if(e.repeat||dlg.open||teamDialog.open||e.altKey||e.ctrlKey||e.metaKey||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;
  let k=e.key.toLowerCase();
